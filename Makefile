@@ -1,7 +1,5 @@
-MAIN=src/main.rs
+default:
+	cargo run
 
-default: $(MAIN)
-	rustc $(MAIN)
-
-clean:
-	rm -f main
+build:
+	cargo build --release
