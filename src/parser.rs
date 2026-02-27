@@ -1,4 +1,4 @@
-use etherparse::{PacketHeaders, LinkHeader, TransportHeader};
+use etherparse::{EtherType, IpNumber, LinkHeader, NetHeaders, PacketHeaders, TransportHeader};
 
 #[derive(Debug)]
 pub enum Service {
@@ -25,22 +25,62 @@ pub fn parse_packet(data: &[u8]) -> Option<ParsedPacket> {
     let headers = PacketHeaders::from_ethernet_slice(data) // Result is either Ok or Err
     .ok()?; // If Ok continue else stop function 
 
-    let ethertype_str = match headers.link {
-        Some(LinkHeader::Ethernet2(h)) => format!("0x{:?}", h.ether_type),
-        _ => "Unknown".to_string(),
+    let ethertype = get_ethertype(&headers)?;
+    let port = get_port_transport(&headers)?;
+    let d_port = get_dst_port(&headers)?;
+    // No "?" here because some ports don't have services (port > 1023)
+    let detected_service = get_service(d_port);
+
+    Some(ParsedPacket {
+        ethertype: format!("{:?}", ethertype),
+        protocol: format!("{:?}", port),
+        dst_port: d_port,
+        service: detected_service,
+    })
+}
+
+fn get_ethertype(headers : &PacketHeaders) -> Option<EtherType> {
+    let ethertype_str = match &headers.link {
+        Some(LinkHeader::Ethernet2(h)) => Some(h.ether_type),
+        _other => None,
     };
 
-    let prot = headers.net;
-    let mut d_port = 0;
-    let mut detected_service = Service::Uknown;
+    return ethertype_str;
+}
 
-    if let Some(transport) = headers.transport {
+// Return if frame is either IPv4, IPv6, ARP or None (Uknown)
+fn get_port_transport(headers : &PacketHeaders) -> Option<IpNumber> {
+    match &headers.net {
+        Some(NetHeaders::Ipv4(ipv4_header, _extensions)) => {
+            return Some(ipv4_header.protocol)
+        }
+        Some(NetHeaders::Ipv6(ipv6_header, _extensions)) => {
+            return Some(ipv6_header.next_header)
+        }
+        Some(NetHeaders::Arp(_)) => {
+            return None
+        }
+        None => return None,
+    }
+}
+
+// Retrieves the destination port of a PacketHeaders
+fn get_dst_port(headers: &PacketHeaders) -> Option<u16> {
+    let mut d_port: u16 = 0;
+    if let Some(transport) = &headers.transport {
         d_port = match transport {
             TransportHeader::Tcp(t) => t.destination_port,
             TransportHeader::Udp(u) => u.destination_port,
             _ => 0,
         };
-        detected_service = match d_port {
+    }
+    return Some(d_port)
+}
+
+// Match the given port to a service listed in Service enum
+fn get_service(d_port: u16) -> Service {
+    let detected_service: Service;
+    detected_service = match d_port {
             20 | 21 => Service::FTP,
             22 => Service::SSHSFTP,
             23 => Service::TELNET,
@@ -52,14 +92,7 @@ pub fn parse_packet(data: &[u8]) -> Option<ParsedPacket> {
             443 => Service::HTTPS,
             _other => Service::Uknown,
         };
-    }
-
-    Some(ParsedPacket {
-        ethertype: ethertype_str,
-        protocol: format!("{:?}", prot),
-        dst_port: d_port,
-        service: detected_service,
-    })
+    return detected_service
 }
 
 impl ParsedPacket {
