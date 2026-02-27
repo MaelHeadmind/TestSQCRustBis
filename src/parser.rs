@@ -26,14 +26,14 @@ pub fn parse_packet(data: &[u8]) -> Option<ParsedPacket> {
     .ok()?; // If Ok continue else stop function 
 
     let ethertype = get_ethertype(&headers)?;
-    let port = get_port_transport(&headers)?;
+    let proto = get_port_transport(&headers)?;
     let d_port = get_dst_port(&headers)?;
     // No "?" here because some ports don't have services (port > 1023)
     let detected_service = get_service(d_port);
 
     Some(ParsedPacket {
         ethertype: format!("{:?}", ethertype),
-        protocol: format!("{:?}", port),
+        protocol: format!("{:?}", proto),
         dst_port: d_port,
         service: detected_service,
     })

@@ -14,7 +14,6 @@ pub fn sniffer(device_name: &str) {
         if let Some(parsed) = parse_packet(&packet.data) {
             parsed.display_packet();
         } else {
-            // Optionnel : afficher un message discret pour le debug
             eprintln!("Packet ignored (malformed or unsupported)");
         }
     }
