@@ -1,6 +1,6 @@
 use pcap::{Capture, Device, Packet};
 
-use crate::parser::parse_packet;
+use crate::parser::{check_payload, parse_packet};
 
 pub fn sniffer(device_name: &str) {
     let mut cap = Capture::from_device(device_name)
@@ -13,6 +13,7 @@ pub fn sniffer(device_name: &str) {
     while let Ok(packet) = cap.next_packet() {
         if let Some(parsed) = parse_packet(&packet.data) {
             parsed.display_packet();
+            check_payload(&parsed);
         } else {
             eprintln!("Packet ignored (malformed or unsupported)");
         }

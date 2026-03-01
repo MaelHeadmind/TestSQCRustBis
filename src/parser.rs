@@ -19,6 +19,7 @@ pub struct ParsedPacket {
     protocol: String,
     dst_port: u16,
     service: Service,
+    payload: Vec<u8>
 }
 
 pub fn parse_packet(data: &[u8]) -> Option<ParsedPacket> {
@@ -30,22 +31,22 @@ pub fn parse_packet(data: &[u8]) -> Option<ParsedPacket> {
     let d_port = get_dst_port(&headers)?;
     // No "?" here because some ports don't have services (port > 1023)
     let detected_service = get_service(d_port);
+    let some_data = headers.payload.slice().to_vec();
 
     Some(ParsedPacket {
         ethertype: format!("{:?}", ethertype),
         protocol: format!("{:?}", proto),
         dst_port: d_port,
         service: detected_service,
+        payload: some_data,
     })
 }
 
 fn get_ethertype(headers : &PacketHeaders) -> Option<EtherType> {
-    let ethertype_str = match &headers.link {
+    match &headers.link {
         Some(LinkHeader::Ethernet2(h)) => Some(h.ether_type),
         _other => None,
-    };
-
-    return ethertype_str;
+    }
 }
 
 // Return if frame is either IPv4, IPv6, ARP or None (Uknown)
@@ -66,43 +67,43 @@ fn get_port_transport(headers : &PacketHeaders) -> Option<IpNumber> {
 
 // Retrieves the destination port of a PacketHeaders
 fn get_dst_port(headers: &PacketHeaders) -> Option<u16> {
-    let mut d_port: u16 = 0;
-    if let Some(transport) = &headers.transport {
-        d_port = match transport {
-            TransportHeader::Tcp(t) => t.destination_port,
-            TransportHeader::Udp(u) => u.destination_port,
-            _ => 0,
-        };
+    match &headers.transport {
+        Some(TransportHeader::Tcp(t)) => Some(t.destination_port),
+        Some(TransportHeader::Udp(u)) => Some(u.destination_port),
+        _other => None,
     }
-    return Some(d_port)
 }
 
 // Match the given port to a service listed in Service enum
 fn get_service(d_port: u16) -> Service {
-    let detected_service: Service;
-    detected_service = match d_port {
-            20 | 21 => Service::FTP,
-            22 => Service::SSHSFTP,
-            23 => Service::TELNET,
-            25 => Service::SMTP,
-            53 => Service::DNS,
-            80 => Service::HTTP,
-            88 => Service::KERBEROS,
-            389 => Service::LDAP,
-            443 => Service::HTTPS,
-            _other => Service::Uknown,
-        };
-    return detected_service
+    match d_port {
+        20 | 21 => Service::FTP,
+        22 => Service::SSHSFTP,
+        23 => Service::TELNET,
+        25 => Service::SMTP,
+        53 => Service::DNS,
+        80 => Service::HTTP,
+        88 => Service::KERBEROS,
+        389 => Service::LDAP,
+        443 => Service::HTTPS,
+        _other => Service::Uknown,
+    }
+}
+
+pub fn check_payload(packet: &ParsedPacket) {
+    let decoded_payload = String::from_utf8_lossy(&packet.payload);
+    println!("Decoded payload : {:?}\n", decoded_payload);
 }
 
 impl ParsedPacket {
-    pub fn display_packet(self) {
+    pub fn display_packet(&self) {
         println!(
-            "   Ethertype : {:?},\n   Protocol : {:?},\n   Dst Port : {:?},\n   Service : {:?}\n", 
+            "   Ethertype : {:?},\n   Protocol : {:?},\n   Dst Port : {:?},\n   Service : {:?},\n   Payload : {:?}\n", 
     self.ethertype, 
     self.protocol, 
     self.dst_port, 
-    self.service
+    self.service,
+    self.payload
         )
     }
 }
