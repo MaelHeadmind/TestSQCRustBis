@@ -20,10 +20,10 @@ pub struct ParsedPacket {
     dst_port: u16,
     service: Service,
     payload: Vec<u8>,
-    src_ipv4: [u8; 4],
-    dst_ipv4: [u8;  4],
-    src_ipv6: [u8; 16],
-    dst_ipv6: [u8;  16]
+    src_ipv4: Option<[u8; 4]>,
+    dst_ipv4: Option<[u8;  4]>,
+    src_ipv6: Option<[u8; 16]>,
+    dst_ipv6: Option<[u8;  16]>
 }
 
 pub fn parse_packet(data: &[u8]) -> Option<ParsedPacket> {
@@ -31,24 +31,15 @@ pub fn parse_packet(data: &[u8]) -> Option<ParsedPacket> {
     .ok()?; // If Ok continue else stop function 
 
     let ethertype = get_ethertype(&headers)?;
-    println!("Got ethertype");
     let proto = get_port_transport(&headers)?;
-    println!("Got proto");
     let d_port = get_dst_port(&headers)?;
-    println!("Got dst port");
     // No "?" here because some ports don't have services (port > 1023)
     let detected_service = get_service(d_port);
-    println!("Got service");
     let some_data = headers.payload.slice().to_vec();
-    println!("Got payload");
     let src_ip4 = get_src_ipv4(&headers);
-    println!("Got srcip4");
     let dst_ip4 = get_dst_ipv4(&headers);
-    println!("Got dstip4");
     let src_ip6 = get_src_ipv6(&headers);
-    println!("Got srcip6");
     let dst_ip6 = get_dst_ipv6(&headers);
-    println!("Got dstip6");
 
     Some(ParsedPacket {
         ethertype: format!("{:?}", ethertype),
@@ -56,10 +47,10 @@ pub fn parse_packet(data: &[u8]) -> Option<ParsedPacket> {
         dst_port: d_port,
         service: detected_service,
         payload: some_data,
-        src_ipv4: src_ip4?,
-        dst_ipv4: dst_ip4?,
-        src_ipv6: src_ip6?,
-        dst_ipv6: dst_ip6?,
+        src_ipv4: src_ip4,
+        dst_ipv4: dst_ip4,
+        src_ipv6: src_ip6,
+        dst_ipv6: dst_ip6,
     })
 }
 
