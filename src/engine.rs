@@ -59,6 +59,8 @@ impl DetectionEngine {
             None => return,
         };
 
+        println!("In add entry port scan, port : {}", packet.get_dst_port());
+
         let scanned_ports = self.port_scan_attempts
         .entry(src_ip)
         .or_insert_with(HashSet::new);
