@@ -6,6 +6,7 @@ version = 4
 name = "RustIDS"
 version = "0.1.0"
 dependencies = [
+ "colored_text",
  "etherparse",
  "pcap",
 ]
@@ -46,6 +47,12 @@ name = "cfg-if"
 version = "1.0.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9330f8b2ff13f34540b44e946ef35111825727b38d33286ef986142615121801"
+
+[[package]]
+name = "colored_text"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a62f25f939069d43c25a069fde8e1dcfee5f0aaaaaee12a89f49adb9b68ac08f"
 
 [[package]]
 name = "errno"

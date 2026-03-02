@@ -1,3 +1,5 @@
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
+
 use etherparse::{EtherType, IpNumber, LinkHeader, NetHeaders, PacketHeaders, TransportHeader};
 
 #[derive(Debug)]
@@ -17,13 +19,13 @@ pub enum Service {
 pub struct ParsedPacket {
     ethertype: String,
     protocol: String,
+    src_port: u16,
     dst_port: u16,
     service: Service,
     payload: Vec<u8>,
-    src_ipv4: Option<[u8; 4]>,
-    dst_ipv4: Option<[u8;  4]>,
-    src_ipv6: Option<[u8; 16]>,
-    dst_ipv6: Option<[u8;  16]>
+    src_ip: Option<IpAddr>,
+    pub dst_ip: Option<IpAddr>,
+    
 }
 
 pub fn parse_packet(data: &[u8]) -> Option<ParsedPacket> {
@@ -31,26 +33,24 @@ pub fn parse_packet(data: &[u8]) -> Option<ParsedPacket> {
     .ok()?; // If Ok continue else stop function 
 
     let ethertype = get_ethertype(&headers)?;
-    let proto = get_port_transport(&headers)?;
+    let proto = get_protocol_transport(&headers)?;
+    let s_port = get_src_port(&headers)?;
     let d_port = get_dst_port(&headers)?;
     // No "?" here because some ports don't have services (port > 1023)
     let detected_service = get_service(d_port);
     let some_data = headers.payload.slice().to_vec();
-    let src_ip4 = get_src_ipv4(&headers);
-    let dst_ip4 = get_dst_ipv4(&headers);
-    let src_ip6 = get_src_ipv6(&headers);
-    let dst_ip6 = get_dst_ipv6(&headers);
+    let src = get_src_ip(&headers);
+    let dst = get_dst_ip(&headers);
 
     Some(ParsedPacket {
         ethertype: format!("{:?}", ethertype),
         protocol: format!("{:?}", proto),
+        src_port: s_port,
         dst_port: d_port,
         service: detected_service,
         payload: some_data,
-        src_ipv4: src_ip4,
-        dst_ipv4: dst_ip4,
-        src_ipv6: src_ip6,
-        dst_ipv6: dst_ip6,
+        src_ip: src,
+        dst_ip: dst,
     })
 }
 
@@ -62,7 +62,7 @@ fn get_ethertype(headers : &PacketHeaders) -> Option<EtherType> {
 }
 
 // Return if frame is either IPv4, IPv6, ARP or None (Uknown)
-fn get_port_transport(headers : &PacketHeaders) -> Option<IpNumber> {
+fn get_protocol_transport(headers : &PacketHeaders) -> Option<IpNumber> {
     match &headers.net {
         Some(NetHeaders::Ipv4(ipv4_header, _extensions)) => {
             return Some(ipv4_header.protocol)
@@ -74,6 +74,14 @@ fn get_port_transport(headers : &PacketHeaders) -> Option<IpNumber> {
             return None
         }
         None => return None,
+    }
+}
+
+fn get_src_port(headers: &PacketHeaders) -> Option<u16> {
+    match &headers.transport {
+        Some(TransportHeader::Tcp(t)) => Some(t.source_port),
+        Some(TransportHeader::Udp(u)) => Some(u.source_port),
+        _other => None,
     }
 }
 
@@ -102,55 +110,64 @@ fn get_service(d_port: u16) -> Service {
     }
 }
 
-fn get_dst_ipv4(headers: &PacketHeaders) -> Option<[u8; 4]> {
+fn get_src_ip(headers : &PacketHeaders) -> Option<IpAddr> {
     match &headers.net {
-        Some(NetHeaders::Ipv4(ipv4_header, _)) => Some(ipv4_header.destination),
-        _other => None 
+        Some(NetHeaders::Ipv4(ipv4, _)) => Some(IpAddr::V4(Ipv4Addr::from(ipv4.source))),
+        Some(NetHeaders::Ipv6(ipv6, _)) => Some(IpAddr::V6(Ipv6Addr::from(ipv6.source))),
+        _other => None
     }
 }
 
-fn get_src_ipv4(headers: &PacketHeaders) -> Option<[u8; 4]> {
-    println!("Got into getsrcip4");
+fn get_dst_ip(headers : &PacketHeaders) -> Option<IpAddr> {
     match &headers.net {
-        Some(NetHeaders::Ipv4(ipv4_header, _)) => Some(ipv4_header.source),
-        _other => None 
+        Some(NetHeaders::Ipv4(ipv4, _)) => Some(IpAddr::V4(Ipv4Addr::from(ipv4.destination))),
+        Some(NetHeaders::Ipv6(ipv6, _)) => Some(IpAddr::V6(Ipv6Addr::from(ipv6.destination))),
+        _other => None
     }
 }
 
-fn get_dst_ipv6(headers: &PacketHeaders) -> Option<[u8; 16]> {
-    match &headers.net {
-        Some(NetHeaders::Ipv6(ipv6_header, _)) => Some(ipv6_header.destination),
-        _other => None 
-    }
+fn get_ips(headers: &PacketHeaders) -> (Option<IpAddr>, Option<IpAddr>) {
+    let src_ip = get_src_ip(headers);
+    let dst_ip = get_dst_ip(headers);
+    return (src_ip, dst_ip)
 }
-
-fn get_src_ipv6(headers: &PacketHeaders) -> Option<[u8; 16]> {
-    match &headers.net {
-        Some(NetHeaders::Ipv6(ipv6_header, _)) => Some(ipv6_header.source),
-        _other => None 
-    }
-}
-
-
 
 pub fn check_payload(packet: &ParsedPacket) {
     let decoded_payload = String::from_utf8_lossy(&packet.payload);
-    println!("Decoded payload : {:?}\n", decoded_payload);
+    println!("Decoded payload : {}\n", decoded_payload);
 }
 
 impl ParsedPacket {
     pub fn display_packet(&self) {
         println!(
-            "   Ethertype : {:?},\n   Protocol : {:?},\n   Dst Port : {:?},\n   Service : {:?},\n   Payload : {:?}\n   src_ipv4 : {:?}\n   dst_ipv4 : {:?}\n   src_ipv6 : {:?}\n   dst_ipv6 : {:?}\n", 
+            "   Ethertype : {},\n   Protocol : {},\n   Src Port : {:?},\n   Dst Port : {:?},\n   Service : {:?},\n   Payload : {:?}\n   src_ip : {:?}\n   dst_ip : {:?}\n",
     self.ethertype, 
-    self.protocol, 
+    self.protocol,
+    self.src_port, 
     self.dst_port, 
     self.service,
     self.payload,
-    self.src_ipv4,
-    self.dst_ipv4,
-    self.src_ipv6,
-    self.dst_ipv6
+    self.src_ip,
+    self.dst_ip,
         )
     }
+    pub fn get_ethertype(&self) -> &str {
+        &self.ethertype
+    }
+    pub fn get_protocol(&self) -> &str {
+        &self.protocol
+    }
+    pub fn get_dst_port(&self) -> u16 {
+        self.dst_port
+    }
+    pub fn get_service(&self) -> &Service {
+        &self.service
+    }
+    pub fn get_src_ip(&self) -> Option<IpAddr> {
+        self.src_ip
+    }
+    pub fn get_dst_ip(&self) -> Option<IpAddr> {
+        self.dst_ip
+    }
+
 }
