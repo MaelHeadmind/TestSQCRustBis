@@ -24,7 +24,7 @@ pub struct ParsedPacket {
     service: Service,
     payload: Vec<u8>,
     src_ip: Option<IpAddr>,
-    pub dst_ip: Option<IpAddr>,
+    dst_ip: Option<IpAddr>,
     
 }
 
