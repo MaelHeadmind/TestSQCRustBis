@@ -5,6 +5,7 @@ use crate::{alarm, parser::ParsedPacket};
 const TIME_ALERT_THRESHOLD: u128 = 1_000_000_000;
 const SSH_ATTEMPT_THRESHOLD: u8 = 50;
 const PORT_SCAN_ATTEMPTS_THRESHOLD: usize = 100;
+const CLEANING_TIMEOUT: u64 = 600;
 
 // The dection engine is the componant responsible of detecting suspect frames or flow of frames within the network :
 // ssh_attempts : - Key : IP in string to cover IPv4 and IPv6 format more easily
@@ -14,7 +15,9 @@ const PORT_SCAN_ATTEMPTS_THRESHOLD: usize = 100;
 // - A Hashmap to store all ssh attempts from a key source ip to detect ssh brute force attempts
 // - Another to store all port scan attempts from a key source ip
 pub struct DetectionEngine {
+    // Key : Source IP adress, Value : (attempts counter, timestamp of first try)
     pub ssh_attempts: HashMap<IpAddr, (u8, Instant)>,
+    // Key : Source IP adress, Value : aimed ports
     pub port_scan_attempts : HashMap<IpAddr, HashSet<u16>>
 }
 
@@ -71,5 +74,12 @@ impl DetectionEngine {
             let msg = format!("PORT SCANNING DETECTED FROM SOURCE IP {} ({} ports scanned)", src_ip, scanned_ports.len()); 
             alarm::alert(msg);
         }
+    }
+
+    // Clean_storages' purpose is to clean ips that are too old and are thus not relevant anymore. It keeps the data structures clean and prevents overloading in order to not saturate the CPU and RAM usage.
+    pub fn clean_storages(&mut self) {
+        self.ssh_attempts.retain(|_, v| v.1.elapsed().as_secs() <= CLEANING_TIMEOUT);
+
+        //self.port_scan_attempts.retain(f);
     }
 }
