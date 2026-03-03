@@ -1,11 +1,12 @@
-use std::{collections::{HashMap, HashSet}, net::IpAddr, time::Instant};
+use std::{collections::{HashMap}, net::IpAddr, time::Instant};
 
 use crate::{alarm, parser::ParsedPacket};
 
-const TIME_ALERT_THRESHOLD: u128 = 1_000_000_000;
-const SSH_ATTEMPT_THRESHOLD: u8 = 50;
-const PORT_SCAN_ATTEMPTS_THRESHOLD: usize = 100;
-const CLEANING_TIMEOUT: u64 = 600;
+const TIME_ALERT_THRESHOLD: u128 = 1_000_000_000; // If SSH_ATTEMPT_THRESHOLD ssh connections have been tried in less than this amount of time, checing the amount of tries
+const SSH_ATTEMPT_THRESHOLD: u8 = 50; // Amount of attempted ssh connection that triggers an alert
+const PORT_SCAN_ATTEMPTS_THRESHOLD: usize = 100; // Amount of scanned ports that triggers an alert
+const RESET_SSH_TIMEOUT: u64 = 60; // Reset ssh attempts counter after a minute
+const CLEANING_TIMEOUT: u64 = 600; // Period of time used for cleaning function 
 
 // The dection engine is the componant responsible of detecting suspect frames or flow of frames within the network :
 // ssh_attempts : - Key : IP in string to cover IPv4 and IPv6 format more easily
@@ -17,8 +18,8 @@ const CLEANING_TIMEOUT: u64 = 600;
 pub struct DetectionEngine {
     // Key : Source IP adress, Value : (attempts counter, timestamp of first try)
     pub ssh_attempts: HashMap<IpAddr, (u8, Instant)>,
-    // Key : Source IP adress, Value : aimed ports
-    pub port_scan_attempts : HashMap<IpAddr, HashSet<u16>>
+    // Key : Source IP adress, Value : (aimed ports, timestamp of first scan)
+    pub port_scan_attempts : HashMap<IpAddr, HashMap<u16, Instant>>
 }
 
 impl DetectionEngine {
@@ -26,7 +27,6 @@ impl DetectionEngine {
         Self { ssh_attempts: HashMap::new(), port_scan_attempts: HashMap::new() }
     }
 
-    // * Need to reset if elapsed time between two tries is long enough (slow attack or error in attacker setup)
     pub fn add_entry_ssh(&mut self, packet: &ParsedPacket) {
         if packet.get_dst_port() != 22 {
             return
@@ -36,39 +36,47 @@ impl DetectionEngine {
             None => return
         };
 
-        if !self.ssh_attempts.contains_key(&src_ip) {
-            self.ssh_attempts.insert(src_ip, (1, Instant::now()));
-        } else {
-            self.ssh_attempts.get_mut(&src_ip).unwrap().0 += 1;
-            if self.ssh_attempts.get(&src_ip).unwrap().0 >= SSH_ATTEMPT_THRESHOLD {
-                if self.ssh_attempts
-                .get(&src_ip)
-                .unwrap()
-                .1
-                .elapsed()
-                .as_nanos() <= TIME_ALERT_THRESHOLD {
-                    let msg = format!("SSH BRUTE FORCE ATTEMPT FROM SOURCE IP : {}\n", src_ip);
-                    alarm::alert(msg);
-                }
+        let ssh_val = self
+        .ssh_attempts
+        .entry(src_ip)
+        .or_insert_with(||(0, Instant::now()));
+
+        ssh_val.0 += 1;
+
+        // Logic here :
+        // If number of tries of a single IP >= SSH_ATTEMPT_THRESHOLD -> checking if done under TIME_ALERT_THRESHOLD -> if yes -> ALERT SSH BRUTE FORCE
+        // If timestamp of first connection too old (>= RESET_SSH_TIMEOUT) -> reset counter of tries at 0
+
+        if ssh_val.0 >= SSH_ATTEMPT_THRESHOLD {
+            if ssh_val.1.elapsed().as_nanos() <= TIME_ALERT_THRESHOLD {
+                let msg = format!("SSH BRUTE FORCE ATTEMPT FROM SOURCE IP : {}\n", src_ip);
+                alarm::alert(msg);
             }
         }
+
+        if ssh_val.1.elapsed().as_secs() >= RESET_SSH_TIMEOUT {
+                ssh_val.1 = Instant::now();
+                ssh_val.0 = 1;
+            }
         
     }
 
     pub fn add_entry_port_scan(&mut self, packet: &ParsedPacket) {
         
+        // Source ip is IP of an "attacker"
         let src_ip = match packet.get_src_ip() {
             Some(src_ip) => src_ip,
             None => return,
         };
 
-        println!("In add entry port scan, port : {}", packet.get_dst_port());
-
-        let scanned_ports = self.port_scan_attempts
+        // If IP not registered, insert it with a new hasmap as value
+        let scanned_ports = self
+        .port_scan_attempts
         .entry(src_ip)
-        .or_insert_with(HashSet::new);
+        .or_insert_with(HashMap::new);
 
-        scanned_ports.insert(packet.get_dst_port());
+        // Add the scaned port to the corresponding source IP
+        scanned_ports.entry(packet.get_dst_port()).or_insert(Instant::now());
 
         if scanned_ports.len() >= PORT_SCAN_ATTEMPTS_THRESHOLD {
             let msg = format!("PORT SCANNING DETECTED FROM SOURCE IP {} ({} ports scanned)", src_ip, scanned_ports.len()); 
@@ -78,8 +86,17 @@ impl DetectionEngine {
 
     // Clean_storages' purpose is to clean ips that are too old and are thus not relevant anymore. It keeps the data structures clean and prevents overloading in order to not saturate the CPU and RAM usage.
     pub fn clean_storages(&mut self) {
+        // Get rid of IPs which did not do an SSH request for a long time
         self.ssh_attempts.retain(|_, v| v.1.elapsed().as_secs() <= CLEANING_TIMEOUT);
 
-        //self.port_scan_attempts.retain(f);
+        self.port_scan_attempts.retain(|_ip, ports_map| {
+            // Get rid of ports which timestamp is greater than CLEANING_TIMEOUT
+            ports_map.retain(|_port, timestanp| {
+                return timestanp.elapsed().as_secs() <= CLEANING_TIMEOUT
+            });
+
+            // If no more ports for an IP, get rid of the IP
+            return !ports_map.is_empty()
+        });
     }
 }

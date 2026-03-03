@@ -16,6 +16,9 @@ pub fn sniffer(device_name: &str) {
             if parsed.get_dst_port() == 22 {
                 detection_engine.add_entry_ssh(&parsed);
             }
+            // Pseudo-code to add : 
+            // If tcp of parsed is SYN and not ACK (open request and not response)
+            // Add the port to the engine, else : do nothing because it is a response from the local machine
             detection_engine.add_entry_port_scan(&parsed);
             println!("State of detection engine : \n - SSH attempts{:?}\n - PORT SCAN : {:?}\n", &detection_engine.ssh_attempts, &detection_engine.port_scan_attempts);
             parsed.display_packet();

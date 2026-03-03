@@ -25,7 +25,8 @@ pub struct ParsedPacket {
     payload: Vec<u8>,
     src_ip: Option<IpAddr>,
     dst_ip: Option<IpAddr>,
-    
+    syn_flag: Option<bool>,
+    ack_flag: Option<bool>, 
 }
 
 pub fn parse_packet(data: &[u8]) -> Option<ParsedPacket> {
@@ -41,6 +42,8 @@ pub fn parse_packet(data: &[u8]) -> Option<ParsedPacket> {
     let some_data = headers.payload.slice().to_vec();
     let src = get_src_ip(&headers);
     let dst = get_dst_ip(&headers);
+    let syn = get_tcp_syn(&headers);
+    let ack = get_tcp_ack(&headers);
 
     Some(ParsedPacket {
         ethertype: format!("{:?}", ethertype),
@@ -51,6 +54,8 @@ pub fn parse_packet(data: &[u8]) -> Option<ParsedPacket> {
         payload: some_data,
         src_ip: src,
         dst_ip: dst,
+        syn_flag: syn,
+        ack_flag: ack,
     })
 }
 
@@ -126,10 +131,20 @@ fn get_dst_ip(headers : &PacketHeaders) -> Option<IpAddr> {
     }
 }
 
-fn get_ips(headers: &PacketHeaders) -> (Option<IpAddr>, Option<IpAddr>) {
-    let src_ip = get_src_ip(headers);
-    let dst_ip = get_dst_ip(headers);
-    return (src_ip, dst_ip)
+fn get_tcp_syn(headers : &PacketHeaders) -> Option<bool> {
+    match &headers.transport {
+        Some(TransportHeader::Tcp(t)) => Some(t.syn),
+        Some(TransportHeader::Udp(_u)) => None,
+        _other => None,
+    }
+}
+
+fn get_tcp_ack(headers : &PacketHeaders) -> Option<bool> {
+    match &headers.transport {
+        Some(TransportHeader::Tcp(t)) => Some(t.ack),
+        Some(TransportHeader::Udp(_u)) => None,
+        _other => None,
+    }
 }
 
 pub fn check_payload(packet: &ParsedPacket) {
