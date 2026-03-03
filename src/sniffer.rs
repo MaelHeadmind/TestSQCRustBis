@@ -1,4 +1,3 @@
-use etherparse::err::packet;
 use pcap::{Capture, Device};
 
 use crate::{engine::DetectionEngine, parser::{check_payload, parse_packet}};
