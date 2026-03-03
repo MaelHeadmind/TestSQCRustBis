@@ -184,5 +184,11 @@ impl ParsedPacket {
     pub fn get_dst_ip(&self) -> Option<IpAddr> {
         self.dst_ip
     }
+    pub fn get_syn(&self) -> Option<bool> {
+        self.syn_flag
+    }
+    pub fn get_ack(&self) -> Option<bool> {
+        self.ack_flag
+    }
 
 }
