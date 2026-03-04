@@ -2,10 +2,10 @@ use std::{collections::{HashMap}, net::IpAddr, time::Instant};
 
 use crate::{alarm, parser::ParsedPacket};
 
-const TIME_ALERT_THRESHOLD: u128 = 1_000_000_000; // If SSH_ATTEMPT_THRESHOLD ssh connections have been tried in less than this amount of time, checing the amount of tries
+const TIME_ALERT_THRESHOLD: u128 = 5_000_000_000; // If SSH_ATTEMPT_THRESHOLD ssh connections have been tried in less than this amount of time, checing the amount of tries
 const SSH_ATTEMPT_THRESHOLD: u8 = 50; // Amount of attempted ssh connection that triggers an alert
 const PORT_SCAN_ATTEMPTS_THRESHOLD: usize = 100; // Amount of scanned ports that triggers an alert
-const RESET_SSH_TIMEOUT: u64 = 60; // Reset ssh attempts counter after a minute
+const TIMEOUT_SSH_RESET: u64 = 5; // Reset ssh attempts counter after 5 secondes
 const CLEANING_TIMEOUT: u64 = 600; // Period of time used for cleaning function 
 
 // The dection engine is the componant responsible of detecting suspect frames or flow of frames within the network :
@@ -44,17 +44,19 @@ impl DetectionEngine {
         ssh_val.0 += 1;
 
         // Logic here :
-        // If number of tries of a single IP >= SSH_ATTEMPT_THRESHOLD -> checking if done under TIME_ALERT_THRESHOLD -> if yes -> ALERT SSH BRUTE FORCE
-        // If timestamp of first connection too old (>= RESET_SSH_TIMEOUT) -> reset counter of tries at 0
+        // If number of tries by a single IP >= SSH_ATTEMPT_THRESHOLD -> checking if done under TIME_ALERT_THRESHOLD -> if yes -> ALERT SSH BRUTE FORCE
+        // If timestamp of first connection too old (>= TIMEOUT_SSH_RESET) -> reset counter of tries at 0
 
         if ssh_val.0 >= SSH_ATTEMPT_THRESHOLD {
             if ssh_val.1.elapsed().as_nanos() <= TIME_ALERT_THRESHOLD {
-                let msg = format!("SSH BRUTE FORCE ATTEMPT FROM SOURCE IP : {}\n", src_ip);
+                let msg = format!("SSH BRUTE FORCE ATTEMPT FROM SOURCE IP : {} ({} total tries)\n", src_ip, ssh_val.0);
                 alarm::alert(msg);
+                ssh_val.0 = 0;
+                ssh_val.1 = Instant::now();
             }
         }
 
-        if ssh_val.1.elapsed().as_secs() >= RESET_SSH_TIMEOUT {
+        if ssh_val.1.elapsed().as_secs() >= TIMEOUT_SSH_RESET {
                 ssh_val.1 = Instant::now();
                 ssh_val.0 = 1;
             }
@@ -78,8 +80,9 @@ impl DetectionEngine {
         // Add the scaned port to the corresponding source IP
         scanned_ports.entry(packet.get_dst_port()).or_insert(Instant::now());
 
+        // * Must reset properly after alarm to not saturate logs
         if scanned_ports.len() >= PORT_SCAN_ATTEMPTS_THRESHOLD {
-            let msg = format!("PORT SCANNING DETECTED FROM SOURCE IP {} ({} ports scanned)", src_ip, scanned_ports.len()); 
+            let msg = format!("PORT SCANNING FROM SOURCE IP : {} ({} ports scanned)", src_ip, scanned_ports.len()); 
             alarm::alert(msg);
         }
     }
