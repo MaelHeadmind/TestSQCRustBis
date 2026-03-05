@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use pcap::{Capture, Device};
+use pcap::Capture;
 
 use crate::{engine::DetectionEngine, parser::{check_payload, parse_packet}};
 
@@ -56,12 +56,5 @@ pub fn sniffer(device_name: &str, verbose: bool) {
                 continue;
             }
         }
-    }
-}
-
-pub fn list_devices() {
-    let devices = Device::list().unwrap();
-    for dev in devices {
-        println!("Device found : {} with adresses : {:?}", dev.name, dev.addresses)
     }
 }
