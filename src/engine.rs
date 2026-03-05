@@ -2,10 +2,10 @@ use std::{collections::{HashMap}, net::IpAddr, time::Instant};
 
 use crate::{alarm, parser::ParsedPacket};
 
-const TIME_ALERT_THRESHOLD: u128 = 5_000_000_000; // If SSH_ATTEMPT_THRESHOLD ssh connections have been tried in less than this amount of time, checing the amount of tries
+const TIME_ALERT_THRESHOLD: u128 = 5_000_000_000; // If SSH_ATTEMPT_THRESHOLD ssh connections have been tried in less than this amount of time (in nano seconds), checing the amount of tries
 const SSH_ATTEMPT_THRESHOLD: u8 = 50; // Amount of attempted ssh connection that triggers an alert
 const PORT_SCAN_ATTEMPTS_THRESHOLD: usize = 100; // Amount of scanned ports that triggers an alert
-const TIMEOUT_SSH_RESET: u64 = 5; // Reset ssh attempts counter after 5 secondes
+const TIMEOUT_SSH_RESET: u64 = 5; // Reset ssh attempts counter after 5 seconds
 const CLEANING_TIMEOUT: u64 = 600; // Period of time used for cleaning function 
 
 // The dection engine is the componant responsible of detecting suspect frames or flow of frames within the network :
