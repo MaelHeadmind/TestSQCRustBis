@@ -1,4 +1,4 @@
-use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
+use std::{net::{IpAddr, Ipv4Addr, Ipv6Addr}, time::Duration};
 
 use etherparse::{EtherType, IpNumber, LinkHeader, NetHeaders, PacketHeaders, TransportHeader};
 
@@ -18,6 +18,7 @@ pub enum Service {
 #[derive(Debug)]
 pub struct ParsedPacket {
     ethertype: String,
+    timestamp: Duration,
     protocol: String,
     src_port: u16,
     dst_port: u16,
@@ -29,7 +30,7 @@ pub struct ParsedPacket {
     ack_flag: Option<bool>, 
 }
 
-pub fn parse_packet(data: &[u8]) -> Option<ParsedPacket> {
+pub fn parse_packet(data: &[u8], ts: Duration) -> Option<ParsedPacket> {
     let headers = PacketHeaders::from_ethernet_slice(data) // Result is either Ok or Err
     .ok()?; // If Ok continue else stop function 
 
@@ -47,6 +48,7 @@ pub fn parse_packet(data: &[u8]) -> Option<ParsedPacket> {
 
     Some(ParsedPacket {
         ethertype: format!("{:?}", ethertype),
+        timestamp: ts,
         protocol: format!("{:?}", proto),
         src_port: s_port,
         dst_port: d_port,
@@ -168,6 +170,9 @@ impl ParsedPacket {
     }
     pub fn get_ethertype(&self) -> &str {
         &self.ethertype
+    }
+    pub fn get_timestamp(&self) -> Duration {
+        self.timestamp
     }
     pub fn get_protocol(&self) -> &str {
         &self.protocol

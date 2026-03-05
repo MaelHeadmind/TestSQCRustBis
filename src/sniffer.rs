@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use pcap::{Capture, Device};
 
 use crate::{engine::DetectionEngine, parser::{check_payload, parse_packet}};
@@ -18,10 +20,15 @@ pub fn sniffer(device_name: &str, verbose: bool) {
         let packet = cap.next_packet();
         match &packet {
             Ok(packet) => {
-                if let Some(parsed) = parse_packet(&packet.data) {
+                let ts = Duration::new(
+                packet.header.ts.tv_sec as u64,           
+                (packet.header.ts.tv_usec as u32) * 1000 
+                );
+                if let Some(parsed) = parse_packet(&packet.data, ts) {
                     packet_count += 1;
                     if packet_count >= MAX_PACKET_BEFORE_CLEAN {
                         detection_engine.clean_storages();
+                        packet_count = 0;
                     }
                     if parsed.get_dst_port() == 22 {
                         detection_engine.add_entry_ssh(&parsed);
@@ -38,6 +45,7 @@ pub fn sniffer(device_name: &str, verbose: bool) {
                     }            
                 } else {
                     eprintln!("Packet ignored (malformed or unsupported)");
+                    println!("Untreated packet : {:?}\n", packet);
                 }
             }
             Err(pcap::Error::TimeoutExpired) => {
