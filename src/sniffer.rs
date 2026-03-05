@@ -5,6 +5,7 @@ use pcap::Capture;
 use crate::{engine::DetectionEngine, parser::{check_payload, parse_packet}};
 
 const MAX_PACKET_BEFORE_CLEAN: u32 = 1000;
+const MAX_TIME_BEFORE_CLEAN: u64 = 600; // seconds
 
 pub fn sniffer(device_name: &str, verbose: bool) {
     let mut detection_engine = DetectionEngine::new();
@@ -15,6 +16,7 @@ pub fn sniffer(device_name: &str, verbose: bool) {
         .open()
         .unwrap();
     let mut packet_count: u32 = 0;
+    let mut current_timer: u64 = 0;
 
     loop {
         let packet = cap.next_packet();
@@ -26,9 +28,10 @@ pub fn sniffer(device_name: &str, verbose: bool) {
                 );
                 if let Some(parsed) = parse_packet(&packet.data, ts) {
                     packet_count += 1;
-                    if packet_count >= MAX_PACKET_BEFORE_CLEAN {
+                    if packet_count >= MAX_PACKET_BEFORE_CLEAN || packet.header.ts.tv_sec as u64 - current_timer >= MAX_TIME_BEFORE_CLEAN {
                         detection_engine.clean_storages();
                         packet_count = 0;
+                        current_timer = packet.header.ts.tv_sec as u64;
                     }
                     if parsed.get_dst_port() == 22 {
                         detection_engine.add_entry_ssh(&parsed);

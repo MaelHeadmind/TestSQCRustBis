@@ -6,7 +6,7 @@ const TIME_ALERT_THRESHOLD: u128 = 5_000_000_000; // If SSH_ATTEMPT_THRESHOLD ss
 const SSH_ATTEMPT_THRESHOLD: u8 = 50; // Amount of attempted ssh connection that triggers an alert
 const PORT_SCAN_ATTEMPTS_THRESHOLD: usize = 100; // Amount of scanned ports that triggers an alert
 const TIMEOUT_SSH_RESET: u64 = 5; // Reset ssh attempts counter after 5 seconds
-const CLEANING_TIMEOUT: u64 = 60; // Period of time used for cleaning function (clean_storages)
+const CLEANING_TIMEOUT: u64 = 60; // * Period of time used for cleaning function (clean_storages) -> might change
 
 // The dection engine is the componant responsible of detecting suspect frames or flow of frames within the network :
 // ssh_attempts : - Key : IP in string to cover IPv4 and IPv6 format more easily
@@ -75,9 +75,10 @@ impl DetectionEngine {
             None => return,
         };
 
+        let tmp_scanned_ports = &mut self.port_scan_attempts;
+
         // If IP not registered, insert it with a new hasmap as value
-        let scanned_ports = self
-        .port_scan_attempts
+        let scanned_ports = tmp_scanned_ports
         .entry(src_ip)
         .or_insert_with(HashMap::new);
 
@@ -92,6 +93,10 @@ impl DetectionEngine {
             let msg = format!("PORT SCANNING FROM SOURCE IP : {} ({} ports scanned)", src_ip, scanned_ports_amount); 
             alarm::alert(msg);
             alarm::details(format!("{:?}", scanned_ports));
+            let reset_hashmap :HashMap<u16,Duration> = HashMap::new();
+            tmp_scanned_ports
+            .entry(src_ip)
+            .insert_entry(reset_hashmap);
         }
     }
 
